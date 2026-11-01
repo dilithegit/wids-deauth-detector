@@ -1,0 +1,7 @@
+|--- unique_reason <= 0.50
+|   |--- class: 0
+|--- unique_reason >  0.50
+|   |--- protected_count <= 28.00
+|   |   |--- class: 1
+|   |--- protected_count >  28.00
+|   |   |--- class: 1

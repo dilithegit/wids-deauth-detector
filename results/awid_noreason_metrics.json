@@ -1,0 +1,38 @@
+{
+  "rule: any deauth frame": {
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "tn": 287,
+    "fp": 0,
+    "fn": 0,
+    "tp": 69
+  },
+  "Decision Tree": {
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "tn": 287,
+    "fp": 0,
+    "fn": 0,
+    "tp": 69
+  },
+  "Random Forest": {
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "tn": 287,
+    "fp": 0,
+    "fn": 0,
+    "tp": 69
+  },
+  "_split": {
+    "train_windows": 830,
+    "test_windows": 356,
+    "train_attack": 111,
+    "test_attack": 69
+  }
+}

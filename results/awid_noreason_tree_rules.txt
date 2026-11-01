@@ -1,0 +1,7 @@
+|--- deauth_share <= 0.01
+|   |--- class: 0
+|--- deauth_share >  0.01
+|   |--- disassoc_count <= 0.50
+|   |   |--- class: 1
+|   |--- disassoc_count >  0.50
+|   |   |--- class: 1

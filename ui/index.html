@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deauth Flood Detector</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --card: #ffffff; --ink: #1c2530; --muted: #66727f; --line: #e1e6ec;
+    --navy: #0b2545; --blue: #2f5d8c; --normal: #b9c7d6; --attack: #b83227; --attack-soft: #fbe9e7;
+    --ok: #2e7d5b; --warn: #b9770e; --warn-soft: #fdf3e0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 24px 24px 48px; }
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+  h1 { margin: 0; font: 700 26px/1.2 Georgia, Cambria, serif; color: var(--navy); }
+  .sub { color: var(--muted); margin-top: 4px; }
+  .flag { background: var(--attack); color: #fff; font-weight: 700; font-size: 12px; letter-spacing: .08em;
+          padding: 8px 12px; border-radius: 4px; white-space: nowrap; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
+  @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; margin-bottom: 20px; }
+  .card h2 { margin: 0 0 12px; font: 700 12px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: .1em; color: var(--blue); text-transform: uppercase; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  @media (max-width: 640px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  .tile .n { font: 700 30px/1.1 Georgia, Cambria, serif; color: var(--navy); font-variant-numeric: tabular-nums; }
+  .tile .l { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .tile.hot .n { color: var(--attack); }
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  button, select { font: inherit; border: 1px solid var(--line); background: #fff; color: var(--ink);
+                   padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+  button:hover { border-color: var(--blue); }
+  button.primary { background: var(--navy); color: #fff; border-color: var(--navy); font-weight: 600; min-width: 92px; }
+  .spacer { flex: 1; }
+  .status { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 8px; background: #eef3f8; margin-bottom: 14px; }
+  .status.hot { background: var(--attack-soft); }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--ok); flex: none; }
+  .status.hot .dot { background: var(--attack); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .status .big { font-weight: 700; font-size: 17px; }
+  .status .small { color: var(--muted); font-size: 13px; }
+  canvas { width: 100%; display: block; cursor: pointer; border-radius: 4px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 18px; margin-bottom: 14px; }
+  .kv div span { display: block; color: var(--muted); font-size: 12.5px; }
+  .kv div b { font-variant-numeric: tabular-nums; }
+  .path { margin: 0; padding: 0; list-style: none; }
+  .path li { padding: 8px 12px; border-left: 3px solid var(--line); margin-bottom: 6px; background: #f8fafc; border-radius: 0 4px 4px 0; font-size: 14px; }
+  .path li.end { border-left-color: var(--navy); font-weight: 700; }
+  .path li.end.attack { border-left-color: var(--attack); color: var(--attack); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+  td.r, th.r { text-align: right; }
+  tr.best td { font-weight: 700; color: var(--navy); }
+  tr.cheat td { color: var(--muted); }
+  .log { max-height: 340px; overflow: auto; }
+  .log .row { display: grid; grid-template-columns: 70px 1fr auto; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--line); font-size: 14px; align-items: baseline; }
+  .log .row .tag { font-weight: 700; font-size: 12px; letter-spacing: .04em; }
+  .log .alert .tag { color: var(--attack); }
+  .log .false .tag { color: var(--warn); }
+  .log .miss { background: var(--warn-soft); }
+  .log .miss .tag { color: var(--warn); }
+  .log .empty { color: var(--muted); padding: 12px 4px; }
+  .cm { display: grid; grid-template-columns: 90px 1fr 1fr; gap: 4px; text-align: center; font-size: 12.5px; color: var(--muted); }
+  .cm .cell { padding: 14px 6px; border-radius: 4px; color: var(--ink); }
+  .cm .cell b { display: block; font: 700 24px/1.2 Georgia, Cambria, serif; font-variant-numeric: tabular-nums; }
+  .cm .lab { align-self: center; text-align: right; padding-right: 8px; }
+  .bar { display: grid; grid-template-columns: 120px 1fr 44px; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 13.5px; }
+  .bar .t { height: 10px; background: #eef1f5; border-radius: 3px; overflow: hidden; }
+  .bar .t i { display: block; height: 100%; background: var(--blue); }
+  .note { font-size: 13.5px; color: var(--muted); margin: 10px 0 0; }
+  .note b { color: var(--ink); }
+  footer { color: var(--muted); font-size: 13px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Deauthentication flood detector</h1>
+      <div class="sub">Decision Tree replaying recorded AWID3 traffic, one second at a time</div>
+    </div>
+    <div class="flag">RECORDED DATA REPLAY, NOT LIVE CAPTURE</div>
+  </header>
+
+  <div class="tiles">
+    <div class="tile"><div class="n" id="t-win">0</div><div class="l" id="t-win-l">windows replayed</div></div>
+    <div class="tile"><div class="n" id="t-flag">0</div><div class="l">windows flagged</div></div>
+    <div class="tile hot"><div class="n" id="t-alert">0</div><div class="l">alerts raised</div></div>
+    <div class="tile"><div class="n" id="t-held">0</div><div class="l">repeats held back</div></div>
+  </div>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>Replay</h2>
+        <div class="controls">
+          <button class="primary" id="play">Play</button>
+          <button id="step">Step</button>
+          <button id="reset">Reset</button>
+          <span class="spacer"></span>
+          <label for="speed" style="color:var(--muted);font-size:13px">Speed</label>
+          <select id="speed">
+            <option value="4">Slow</option>
+            <option value="15" selected>Normal</option>
+            <option value="50">Fast</option>
+            <option value="200">Very fast</option>
+          </select>
+        </div>
+        <div class="status" id="status">
+          <div class="dot"></div>
+          <div><div class="big" id="st-big">Ready</div><div class="small" id="st-small">Press Play to start the replay.</div></div>
+        </div>
+        <canvas id="tl" height="92" aria-label="Timeline of windows"></canvas>
+        <div class="legend">
+          <span><i style="background:var(--normal)"></i>Normal</span>
+          <span><i style="background:var(--attack)"></i>Attack window</span>
+          <span><i style="background:var(--navy)"></i>Detector flagged it</span>
+          <span><i style="background:var(--warn)"></i>Attack the detector missed</span>
+          <span>Top row: what was recorded. Bottom row: what the detector said. Click to jump.</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Current window</h2>
+        <div class="kv" id="cur"></div>
+        <h2 style="margin-top:6px">Why the tree decided this</h2>
+        <ul class="path" id="path"></ul>
+      </div>
+
+      <div class="card">
+        <h2>Event log</h2>
+        <div class="log" id="log"><div class="empty">Nothing yet.</div></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>Test results</h2>
+        <table id="res"></table>
+        <p class="note" id="res-note"></p>
+      </div>
+      <div class="card">
+        <h2>Decision Tree, confusion matrix</h2>
+        <div class="cm" id="cm"></div>
+      </div>
+      <div class="card">
+        <h2>What the tree relies on</h2>
+        <div id="imp"></div>
+      </div>
+      <div class="card">
+        <h2>How to read this result</h2>
+        <p class="note" style="margin-top:0" id="shortcut"></p>
+      </div>
+    </div>
+  </div>
+  <footer id="foot"></footer>
+</div>
+
+<script src="data.js"></script>
+<script>
+(function () {
+  "use strict";
+  var D = window.WIDS;
+  if (!D) { document.body.innerHTML = "<p style='padding:24px'>data.js is missing. Run src\\export_awid_ui.py first.</p>"; return; }
+
+  var W = D.windows, N = W.length, F = D.features, T = D.tree, COOL = D.cooldownSeconds;
+  var fi = {}; F.forEach(function (f, i) { fi[f] = i; });
+  var $ = function (id) { return document.getElementById(id); };
+  var pad = function (n) { return n < 10 ? "0" + n : "" + n; };
+  var fmtT = function (t) { var d = new Date(t * 1000); return pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) + ":" + pad(d.getUTCSeconds()) + " UTC"; };
+  var fmtD = function (t) { var d = new Date(t * 1000); return d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate()); };
+  var nice = function (v) { return Math.abs(v) >= 100 ? Math.round(v).toLocaleString() : (Math.round(v * 100) / 100).toString(); };
+  var LABEL = { frames: "Frames in the window", deauth_count: "Deauth frames", disassoc_count: "Disassociation frames",
+                bcast_count: "Frames to everyone (broadcast)", unique_dest: "Different destinations", unique_reason: "Different reason codes",
+                reason_count: "Frames with a reason code", protected_count: "Protected frames", mean_len: "Average frame length",
+                deauth_share: "Deauth share of frames", bcast_share: "Broadcast share", reason_share: "Reason-code share", protected_share: "Protected share" };
+  var lab = function (f) { return LABEL[f] || f; };
+
+  // ---- decide a window with the exported tree ----
+  function decide(row) {
+    var i = 0, steps = [];
+    while (T.left[i] !== -1) {
+      var f = T.feature[i], th = T.threshold[i], v = row[fi[f]], goLeft = v <= th;
+      steps.push({ f: f, th: th, v: v, left: goLeft });
+      i = goLeft ? T.left[i] : T.right[i];
+    }
+    return { cls: T.cls[i], steps: steps };
+  }
+  var pred = W.map(function (w) { return decide(w.f).cls; });
+
+  // ---- replay state ----
+  var pos = 0;                      // number of windows already replayed
+  var flagged = 0, alerts = 0, held = 0, missed = 0, falseAlarms = 0;
+  var last = {}, events = [];        // events: newest last
+  var playing = false, acc = 0, prevTs = 0;
+
+  function reset() {
+    pos = 0; flagged = alerts = held = missed = falseAlarms = 0; last = {}; events = [];
+  }
+  function advanceOne() {
+    var i = pos, w = W[i], p = pred[i];
+    if (p === 1) {
+      flagged++;
+      var prev = last[w.b];
+      if (prev === undefined || w.t - prev > COOL) {
+        alerts++;
+        if (w.l === 0) falseAlarms++;
+        events.push({ kind: w.l === 1 ? "alert" : "false", i: i });
+      } else { held++; }
+      last[w.b] = w.t;
+    } else if (w.l === 1) {
+      missed++;
+      events.push({ kind: "miss", i: i });
+    }
+    pos++;
+  }
+  function seek(target) {
+    target = Math.max(0, Math.min(N, target));
+    if (target < pos) reset();
+    while (pos < target) advanceOne();
+    render();
+  }
+
+  // ---- drawing ----
+  var cv = $("tl"), ctx = cv.getContext("2d");
+  function drawTimeline() {
+    var dpr = window.devicePixelRatio || 1, cw = cv.clientWidth, ch = 92;
+    if (cv.width !== Math.round(cw * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+    var cs = getComputedStyle(document.documentElement);
+    var C = function (n) { return cs.getPropertyValue(n).trim(); };
+    var bw = cw / N, h = 30, y1 = 8, y2 = 52;
+    for (var i = 0; i < N; i++) {
+      var x = i * bw, done = i < pos, w = Math.max(bw - 0.3, 0.8);
+      ctx.globalAlpha = done ? 1 : 0.35;
+      ctx.fillStyle = W[i].l === 1 ? C("--attack") : C("--normal");
+      ctx.fillRect(x, y1, w, h);
+      if (done) {
+        if (pred[i] === 1) { ctx.fillStyle = C("--navy"); ctx.fillRect(x, y2, w, h); }
+        else if (W[i].l === 1) { ctx.fillStyle = C("--warn"); ctx.fillRect(x, y2, w, h); }
+      } else {
+        ctx.fillStyle = C("--line"); ctx.fillRect(x, y2, w, h);
+      }
+    }
+    ctx.globalAlpha = 1;
+    var cx = Math.min(pos, N) * bw;
+    ctx.fillStyle = C("--ink"); ctx.fillRect(cx - 1, 2, 2, ch - 6);
+  }
+  cv.addEventListener("click", function (e) {
+    var r = cv.getBoundingClientRect();
+    seek(Math.round((e.clientX - r.left) / r.width * N));
+  });
+
+  function renderStatus() {
+    var el = $("status"), big = $("st-big"), small = $("st-small");
+    if (pos === 0) { el.className = "status"; big.textContent = "Ready"; small.textContent = "Press Play to start the replay."; return; }
+    var i = pos - 1, w = W[i];
+    if (pred[i] === 1) {
+      el.className = "status hot"; big.textContent = "Flood suspected";
+      small.textContent = "Access point " + w.b + " at " + fmtT(w.t);
+    } else if (pos >= N) {
+      el.className = "status"; big.textContent = "Replay finished";
+      small.textContent = "All " + N + " recorded windows have been checked.";
+    } else {
+      el.className = "status"; big.textContent = "Quiet";
+      small.textContent = "The latest window looks normal.";
+    }
+  }
+  function renderCurrent() {
+    var kv = $("cur"), path = $("path");
+    if (pos === 0) { kv.innerHTML = ""; path.innerHTML = "<li>Nothing replayed yet.</li>"; return; }
+    var i = pos - 1, w = W[i], d = decide(w.f);
+    var show = [["Time", fmtT(w.t) + ", " + fmtD(w.t)], ["Access point", w.b],
+                ["Frames", nice(w.f[fi.frames])], ["Deauth frames", nice(w.f[fi.deauth_count])],
+                ["Different destinations", nice(w.f[fi.unique_dest])], ["Recorded as", w.l ? "attack" : "normal"]];
+    kv.innerHTML = show.map(function (s) { return "<div><span>" + s[0] + "</span><b>" + s[1] + "</b></div>"; }).join("");
+    var html = d.steps.map(function (s) {
+      return "<li>" + lab(s.f) + " is <b>" + nice(s.v) + "</b>, which is " + (s.left ? "at most " : "above ") + nice(s.th) + "</li>";
+    }).join("");
+    html += "<li class='end" + (d.cls ? " attack" : "") + "'>" + (d.cls ? "Verdict: attack" : "Verdict: normal") + "</li>";
+    path.innerHTML = html;
+  }
+  function renderLog() {
+    var box = $("log");
+    if (!events.length) { box.innerHTML = "<div class='empty'>Nothing yet. Alerts and missed attacks will appear here.</div>"; return; }
+    var rows = events.slice(-150).reverse().map(function (e) {
+      var w = W[e.i], cls = e.kind, tag = e.kind === "alert" ? "ALERT" : e.kind === "false" ? "FALSE ALARM" : "MISSED";
+      var txt = e.kind === "miss"
+        ? "Attack window not flagged at " + fmtT(w.t) + ", " + nice(w.f[fi.frames]) + " frames"
+        : fmtT(w.t) + ", " + w.b + ", " + nice(w.f[fi.unique_dest]) + " destinations";
+      return "<div class='row " + cls + "'><span class='tag'>" + tag + "</span><span>" + txt + "</span><span style='color:var(--muted)'>#" + (e.i + 1) + "</span></div>";
+    });
+    box.innerHTML = rows.join("");
+  }
+  function render() {
+    $("t-win").textContent = pos.toLocaleString();
+    $("t-win-l").textContent = "of " + N.toLocaleString() + " windows replayed";
+    $("t-flag").textContent = flagged.toLocaleString();
+    $("t-alert").textContent = alerts.toLocaleString();
+    $("t-held").textContent = held.toLocaleString();
+    $("play").textContent = playing ? "Pause" : (pos >= N ? "Replay" : "Play");
+    drawTimeline(); renderStatus(); renderCurrent(); renderLog();
+  }
+
+  // ---- static panels ----
+  function pct(x) { return (x * 100).toFixed(1) + "%"; }
+  function buildResults() {
+    var m = D.metrics.final, s = D.metrics.shortcut;
+    var rows = [["Rule: any deauth frame", m["rule: any deauth frame"], ""],
+                ["Decision Tree", m["Decision Tree"], "best"],
+                ["Random Forest", m["Random Forest"], ""]];
+    var h = "<tr><th>Model</th><th class='r'>Alerts real</th><th class='r'>Attacks caught</th><th class='r'>F1</th></tr>";
+    rows.forEach(function (r) {
+      h += "<tr class='" + r[2] + "'><td>" + r[0] + "</td><td class='r'>" + pct(r[1].precision) + "</td><td class='r'>" + pct(r[1].recall) + "</td><td class='r'>" + r[1].f1.toFixed(3) + "</td></tr>";
+    });
+    $("res").innerHTML = h;
+    var sp = m._split;
+    $("res-note").innerHTML = "Tested on <b>" + sp.test_windows + "</b> windows from the end of the capture (<b>" + sp.test_attack +
+      "</b> attacks). The model trained only on earlier windows.";
+    var d = m["Decision Tree"];
+    var cell = function (v, name, bg) { return "<div class='cell' style='background:" + bg + "'><b>" + v.toLocaleString() + "</b>" + name + "</div>"; };
+    $("cm").innerHTML = "<div></div><div>Predicted normal</div><div>Predicted attack</div>" +
+      "<div class='lab'>Really normal</div>" + cell(d.tn, "true negatives", "#dfe7ef") + cell(d.fp, "false positives", "#f3f5f8") +
+      "<div class='lab'>Really attack</div>" + cell(d.fn, "false negatives", "#fbe9e7") + cell(d.tp, "true positives", "#c9d8ea");
+    var imp = D.importances, keys = Object.keys(imp).filter(function (k) { return imp[k] > 0.0005; }).sort(function (a, b) { return imp[b] - imp[a]; });
+    $("imp").innerHTML = keys.map(function (k) {
+      return "<div class='bar'><span>" + lab(k) + "</span><span class='t'><i style='width:" + (imp[k] * 100).toFixed(1) + "%'></i></span><span>" + (imp[k] * 100).toFixed(0) + "%</span></div>";
+    }).join("");
+    $("shortcut").innerHTML = "A one-line rule (any real deauthentication frame in the window) scores the same as the tree. In this capture the normal traffic has almost no real deauthentication frames, so the test cannot show how a detector copes with legitimate ones, like a phone roaming. I also had a bug early on: I counted CTS control frames as deauthentications. Checking the frame type fixed it.";
+    $("foot").textContent = "Data: AWID3 Deauth CSVs, grouped into 1-second windows per access point. Built " + D.generated + " with scikit-learn " + D.sklearn +
+      ". Alert cooldown: " + COOL + " seconds per access point. This page replays recorded traffic only.";
+  }
+
+  // ---- controls ----
+  function frame(ts) {
+    if (!playing) return;
+    if (!prevTs) prevTs = ts;
+    acc += (ts - prevTs) / 1000 * parseFloat($("speed").value); prevTs = ts;
+    var steps = Math.floor(acc);
+    if (steps > 0) { acc -= steps; for (var k = 0; k < steps && pos < N; k++) advanceOne(); render(); }
+    if (pos >= N) { playing = false; render(); return; }
+    requestAnimationFrame(frame);
+  }
+  $("play").addEventListener("click", function () {
+    if (playing) { playing = false; render(); return; }
+    if (pos >= N) reset();
+    playing = true; prevTs = 0; acc = 0; render(); requestAnimationFrame(frame);
+  });
+  $("step").addEventListener("click", function () { playing = false; if (pos < N) advanceOne(); render(); });
+  $("reset").addEventListener("click", function () { playing = false; reset(); render(); });
+  window.addEventListener("resize", drawTimeline);
+
+  // ---- self-check against the numbers the export script printed ----
+  (function check() {
+    var save = pos; reset(); while (pos < N) advanceOne();
+    var ok = flagged === D.expected.flagged && alerts === D.expected.alerts && held === D.expected.suppressed && missed === D.expected.missed;
+    window.__selfcheck = { ok: ok, got: { flagged: flagged, alerts: alerts, held: held, missed: missed }, want: D.expected };
+    if (!ok) console.warn("Page counts differ from the export script", window.__selfcheck);
+    reset();
+  })();
+
+  buildResults();
+  render();
+  window.__seek = seek;
+})();
+</script>
+</body>
+</html>
